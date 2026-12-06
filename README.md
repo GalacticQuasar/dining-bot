@@ -35,6 +35,26 @@ Then just ask your agent things like:
 - "Where can I get a vegan dinner tonight?"
 - "When is pad thai available this week?"
 
+## Use it in Claude.ai and Claude mobile (connector)
+
+The skill needs network access, which Claude.ai's code sandbox (and so the Claude mobile app) doesn't allow. For those, use the remote MCP server in `mcp_server/` as a custom connector instead:
+
+1. In Claude.ai, open **Settings → Connectors → Add custom connector** (on Team/Enterprise plans an admin adds it).
+2. Paste the server URL: `https://<your-deployment>.fastmcp.app/mcp`. No sign-in is needed, since the menus are public.
+3. Turn the connector on in a chat. Connectors you add on the web also show up in the mobile app.
+
+It offers four read-only tools: `list_locations`, `get_menu` (court, date, meal, vegetarian/vegan, excluded allergens), `search_menu` (including searching up to 7 days at once, for "when is pad thai this week?") and `whats_open` (what's being served right now, in Purdue time).
+
+Run it locally (Streamable HTTP at `http://localhost:8000/mcp`, port set by `PORT`):
+
+```bash
+uv run mcp_server/server.py
+npx @modelcontextprotocol/inspector   # then connect to http://localhost:8000/mcp
+uv run mcp_server/test_server.py      # smoke test against the live API
+```
+
+To host your own copy on [FastMCP Gateway](https://horizon.prefect.io) (formerly FastMCP Cloud / Prefect Horizon; free for personal projects): sign in with GitHub, create a project from your fork, set the entry point to `mcp_server/server.py:mcp`, and turn authentication off so anyone can use the URL. Dependencies are listed in `mcp_server/requirements.txt`.
+
 ## The skill
 
 Located at `.agents/skills/purdue-dining/` (the cross-client convention every spec-compliant agent discovers):
@@ -109,8 +129,8 @@ Headless smoke test (no TTY needed): `uv run test_tui.py`
 
 ## Requirements
 
-- Python 3.8+ for the CLI, 3.9+ for the TUI
-- [`uv`](https://docs.astral.sh/uv/) (recommended; installs dependencies automatically), or install them yourself: `requests` for the CLI, `textual` and `httpx` for the TUI
+- Python 3.8+ for the CLI, 3.9+ for the TUI, 3.10+ for the MCP server
+- [`uv`](https://docs.astral.sh/uv/) (recommended; installs dependencies automatically), or install them yourself: `requests` for the CLI, `textual` and `httpx` for the TUI, `fastmcp` and `httpx` for the MCP server
 - Network access to `api.hfs.purdue.edu`
 
 ## Disclaimer

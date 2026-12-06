@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Python clients for Purdue's unofficial dining GraphQL API (`https://api.hfs.purdue.edu/menus/v3/GraphQL`), distributed mainly as an [Agent Skills](https://agentskills.io) skill (`purdue-dining`). There is no package, build step, linter config, or requirements file: every script is a single file carrying its dependencies in inline PEP 723 metadata (`# /// script`), so run them with `uv run`.
+Python clients for Purdue's unofficial dining GraphQL API (`https://api.hfs.purdue.edu/menus/v3/GraphQL`), distributed mainly as an [Agent Skills](https://agentskills.io) skill (`purdue-dining`) and as a remote MCP server for Claude.ai/mobile connectors. There is no package, build step or linter config: every script is a single file carrying its dependencies in inline PEP 723 metadata (`# /// script`), so run them with `uv run`. The one requirements file, `mcp_server/requirements.txt`, exists only because FastMCP Gateway (formerly FastMCP Cloud / Prefect Horizon) installs from `requirements.txt` or `pyproject.toml`, and its docs don't mention PEP 723; keep it in step with `server.py`'s header.
 
 ## Commands
 
@@ -17,8 +17,13 @@ uv run .agents/skills/purdue-dining/scripts/menu.py search "chicken" --court cou
 # TUI (Textual)
 uv run tui.py
 
-# TUI smoke test: headless, no pytest, one script (there are no other tests)
+# TUI smoke test: headless, no pytest, one script
 uv run test_tui.py
+
+# MCP server (Streamable HTTP on http://localhost:8000/mcp, PORT overrides)
+uv run mcp_server/server.py
+# MCP smoke test: in-memory fastmcp Client against the live API, no pytest
+uv run mcp_server/test_server.py
 ```
 
 `test_tui.py` drives the app through Textual's `run_test` pilot against the **live API**. Some assertions depend on the real menu for the day the test runs (e.g. 6 panes, Earhart serving Lunch, 1bowl serving dinner but no breakfast). Before treating a failure as a regression, check whether it comes from that day's data, or from a slow API response (the 30s load wait can time out). Prefer assertions that read the day's `pane.entry` over hardcoded item names: the search test picks a word from Earhart's menu that way, and the diet filter test checks rendered items against their traits.
@@ -27,11 +32,12 @@ The test runs the app twice. The first run uses `DiningApp(auto_meal=False)` bec
 
 ## Architecture
 
-Three separate clients call the same API. Each one carries its own copy of the `getStartLocations` and `getLocationMenu` GraphQL queries, and nothing is shared between them:
+Four separate clients call the same API. Each one carries its own copy of the `getStartLocations` and `getLocationMenu` GraphQL queries, and nothing is shared between them:
 
 - **`.agents/skills/purdue-dining/scripts/menu.py`**: the non-interactive CLI the skill runs (sync `requests`, courts fetched one after another). It has to stay self-contained because users install the skill folder by itself (`npx skills add`, or by copying the directory), so it must not import anything from the rest of the repo. Its output contract, which `SKILL.md` documents for agents: results go to stdout, `note:` warnings go to stderr (with `--json` they go in the output's `warnings` list instead, for both `menu` and `search`), and the exit code is 0 even when nothing matched. Only request failures and bad arguments exit 1.
 - **`tui.py`**: the Textual app (async `httpx`, all location menus fetched in parallel with `asyncio.gather`). Locations come from the API: every court in the `"Dining Courts"` category, plus the first location whose name contains "1bowl", pinned last. More detail below.
 - **`script.py`**: the original interactive prompt-driven CLI, kept as a legacy tool.
+- **`mcp_server/server.py`**: a FastMCP remote MCP server (async `httpx`, parallel fetches capped by a per-event-loop semaphore), deployed on FastMCP Gateway with entry point `mcp_server/server.py:mcp` and no auth, since the data is public. It exists because Claude.ai's sandbox can't reach the API, so the skill doesn't work there. Tools: `list_locations`, `get_menu`, `search_menu` (`days` up to 7), `whats_open`, all read-only. Its `instructions` condense `SKILL.md`'s guidance; keep them in step. Dates and "now" are resolved in `America/Indiana/Indianapolis`, never the host clock, because the host runs on UTC. Menus are cached per `(date, court)` for 30 minutes and locations for 6 hours; errors aren't cached, and filters work on copies so they never change the cache. Bad arguments raise `ToolError`; closed courts and unmatched meals go in `warnings`, like the CLI. Don't name the folder `mcp/`: it would shadow the `mcp` package.
 
 ### TUI internals
 
@@ -47,7 +53,7 @@ Three separate clients call the same API. Each one carries its own copy of the `
 - **Meal on startup.** Once today's menus load, `current_meal()` sets `meal_filter` to the meal being served now, or the next one to start, using each meal's `startTime`/`endTime`. It leaves the filter alone after the last meal ends. This happens only at startup, and not at all if the date changes before the first load finishes.
 - **Header.** `format_title` is overridden so the meal name (and the diet filter, when set) in the subtitle use `$footer-key-foreground`, the same color as the footer keys.
 
-`menu.py` and `tui.py` flatten API responses into the same shape, `{court, formal_name, meals: [{name, status, items: [{station, item, traits}]}]}`. The TUI also queries `startTime`/`endTime` and adds `start`/`end` to each meal. These are timezone-aware `datetime`s, or `None` when a meal has no hours (closed meals). A change to how the API is queried or flattened usually has to be made in more than one file.
+`menu.py` and `tui.py` flatten API responses into the same shape, `{court, formal_name, meals: [{name, status, items: [{station, item, traits}]}]}`. The TUI also queries `startTime`/`endTime` and adds `start`/`end` to each meal. These are timezone-aware `datetime`s, or `None` when a meal has no hours (closed meals). The MCP server flattens to the same shape, with `start`/`end` as ISO strings and an extra `hours` string. A change to how the API is queried or flattened usually has to be made in more than one file.
 
 ## Skill layout
 
