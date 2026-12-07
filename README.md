@@ -40,7 +40,7 @@ Then just ask your agent things like:
 The skill needs network access, which Claude.ai's code sandbox (and so the Claude mobile app) doesn't allow. For those, use the remote MCP server in `mcp_server/` as a custom connector instead:
 
 1. In Claude.ai, open **Settings → Connectors → Add custom connector** (on Team/Enterprise plans an admin adds it).
-2. Paste the server URL: `https://<your-deployment>.fastmcp.app/mcp`. No sign-in is needed, since the menus are public.
+2. Paste the server URL: `https://purdue-dining.fastmcp.app/mcp`. No sign-in is needed, since the menus are public.
 3. Turn the connector on in a chat. Connectors you add on the web also show up in the mobile app.
 
 It offers four read-only tools: `list_locations`, `get_menu` (court, date, meal, vegetarian/vegan, excluded allergens), `search_menu` (including searching up to 7 days at once, for "when is pad thai this week?") and `whats_open` (what's being served right now, in Purdue time).
