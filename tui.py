@@ -73,6 +73,7 @@ query getStartLocations {
     diningCourts {
       name
       formalName
+      longitude
     }
   }
 }
@@ -120,8 +121,9 @@ async def graphql(client, operation_name, query, variables):
 
 
 async def pick_locations(client):
-    """Dining courts in API order, with 1bowl pinned last. Data-driven:
-    falls back to courts only if 1bowl is missing from the API."""
+    """Dining courts plus 1bowl, sorted west to east by the API's longitude.
+    Locations without a longitude keep API order after the rest.
+    Data-driven: falls back to courts only if 1bowl is missing from the API."""
     body = await graphql(client, "getStartLocations", LOCATIONS_QUERY, {})
     categories = (body.get("data") or {}).get("diningCourtCategories") or []
     courts = []
@@ -131,13 +133,17 @@ async def pick_locations(client):
             name = court.get("name")
             if not name:
                 continue
+            entry = (name, court.get("longitude"))
             if category.get("name") == "Dining Courts":
-                courts.append(name)
-            if "1bowl" in name.lower() and one_bowl is None:
-                one_bowl = name
+                courts.append(entry)
+            elif "1bowl" in name.lower() and one_bowl is None:
+                one_bowl = entry
     if not courts:
         raise RuntimeError("no dining courts found in API response")
-    return courts + ([one_bowl] if one_bowl else [])
+    locations = courts + ([one_bowl] if one_bowl else [])
+    # Stable sort: west (smaller longitude) first, missing longitudes last.
+    locations.sort(key=lambda c: (c[1] is None, c[1] or 0.0))
+    return [name for name, _ in locations]
 
 
 async def fetch_menu(client, court_name, date_str):

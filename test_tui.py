@@ -59,7 +59,8 @@ async def main():
         assert len(panes) == len(app.courts), "pane count mismatch"
         print(f"panes: {len(panes)} ({', '.join(app.courts)})")
         assert len(panes) == 6, f"expected 6 panes (5 courts + 1bowl), got {len(panes)}"
-        assert app.courts[-1].lower().startswith("1bowl"), "1bowl should be pinned last"
+        bowl = next((p for p in panes if p.court_name.lower().startswith("1bowl")), None)
+        assert bowl is not None, "no 1bowl pane"
 
         # Every pane should have swapped its LoadingIndicator for real content.
         for pane in panes:
@@ -193,8 +194,8 @@ async def main():
         assert app.meal_filter == "Dinner"
         dinner_content = pane_content(panes[0])
         assert "Breakfast" not in dinner_content and "Lunch" not in dinner_content
-        bowl_content = pane_content(panes[-1])
-        bowl_dinner = tui.filter_meals(panes[-1].entry["meals"], "Dinner")
+        bowl_content = pane_content(bowl)
+        bowl_dinner = tui.filter_meals(bowl.entry["meals"], "Dinner")
         assert bowl_dinner and bowl_dinner[0]["items"], "1bowl should serve dinner today"
         first_item = bowl_dinner[0]["items"][0]["item"]
         assert first_item in bowl_content, f"1bowl dinner should render {first_item!r}"
@@ -204,7 +205,7 @@ async def main():
         await pilot.press("b")
         await pilot.pause()
         assert app.meal_filter == "Breakfast"
-        bowl_breakfast = pane_content(panes[-1])
+        bowl_breakfast = pane_content(bowl)
         assert "no Breakfast served here" in bowl_breakfast, (
             "1bowl pane should show the no-breakfast notice"
         )
